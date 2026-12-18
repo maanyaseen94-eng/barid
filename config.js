@@ -16,7 +16,7 @@ export const OWNER_EMAIL = "maanyaseen94@gmail.com";
 export const OFFICE = {
   title: "النائب المهندس",
   name: "عدي عواد الحسين",
-  roles: ["رئيس كتلة الصادقون النيابية", "رئيس اللجنة المالية"],
+  roles: ["رئيس اللجنة المالية النيابية"],
   address: "بغداد - مجلس النواب العراقي - قصر المؤتمرات ( ص.ب 184 )",
   phones: ["07753301166", "07853301166"],
   email: "office@odayawad.com",

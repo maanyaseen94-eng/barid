@@ -34,6 +34,19 @@ export function normalizePhone(p) {
   return d;
 }
 export const looksLikePhone = (s) => normalizePhone(s).length >= 10 && !/[\u0621-\u064A]/.test(s);
+/** عدد الكتاب: نأخذ آخر مجموعة أرقام (س.ر / 1618 ← 1618) */
+export function normalizeNumber(n) {
+  const m = (n || "").replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).match(/\d+/g);
+  return m ? String(parseInt(m[m.length - 1], 10)) : "";
+}
+/** هل المكتوب عدد كتاب؟ (أرقام قليلة مع رمز مكتب مثل س.ر أو بدونه) */
+export function looksLikeNumber(s) {
+  const t = (s || "").replace(/[٠-٩]/g, "0");
+  const digits = (t.match(/\d/g) || []).length;
+  if (!digits || digits > 6) return false;
+  const rest = t.replace(/العدد|عدد/g, "").replace(/[\d\s.\/\\\-_:،,]/g, "");
+  return rest.length <= 4;
+}
 
 async function hash(raw) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
@@ -41,11 +54,18 @@ async function hash(raw) {
 }
 /** مفتاح البحث: إما رقم هاتف أو اسم ثلاثي */
 export async function lookupKey(input) {
-  return looksLikePhone(input) ? hash(SALT + "p|" + normalizePhone(input)) : hash(SALT + "n|" + normalizeName(input));
+  if (looksLikePhone(input)) return hash(SALT + "p|" + normalizePhone(input));
+  if (looksLikeNumber(input)) return numberKey(input);
+  return hash(SALT + "n|" + normalizeName(input));
+}
+export async function numberKey(n) {
+  const d = normalizeNumber(n);
+  return d ? hash(SALT + "r|" + d) : "";
 }
 async function keysFor(l) {
-  const k = [await lookupKey(l.citizenName)];
+  const k = [await hash(SALT + "n|" + normalizeName(l.citizenName))];
   if (normalizePhone(l.phone).length >= 10) k.push(await hash(SALT + "p|" + normalizePhone(l.phone)));
+  const nk = await numberKey(l.number); if (nk) k.push(nk);
   return k;
 }
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -144,9 +164,9 @@ async function rebuildPublic(key) {
   const ref = fs.doc(db, "public", key);
   val ? await fs.setDoc(ref, val) : await fs.deleteDoc(ref);
 }
-export async function letterSave(l, oldKeys = []) {
+export async function letterSave(l, oldKeys = [], touch = true) {
   l.keys = await keysFor(l);
-  l.updatedAt = new Date().toISOString();
+  if (touch || !l.updatedAt) l.updatedAt = new Date().toISOString();
   l.id = l.id || uid();
   if (isDemo) put("letters", l.id, l);
   else await fs.setDoc(fs.doc(db, "letters", l.id), l);

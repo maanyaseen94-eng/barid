@@ -129,3 +129,6 @@ footer a.wa{color:#1d7a4f;font-weight:700;text-decoration:none}
 .trk li.cur .when{color:var(--gold);font-weight:700}
 .trk .loc{font-size:13px;color:var(--green2);font-weight:700}
 .trk .note{font-size:13px;background:var(--bg);border-radius:10px;padding:6px 10px;margin-top:5px}
+/* صفحات قائمة الكتب */
+.pager{display:flex;align-items:center;justify-content:center;gap:12px;margin:14px 0 4px;color:var(--muted);font-size:14px;flex-wrap:wrap}
+.pager .btn[disabled]{opacity:.4;cursor:default}

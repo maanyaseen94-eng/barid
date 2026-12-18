@@ -8,7 +8,7 @@
 <link rel="icon" href="logo-coin.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Noto+Kufi+Arabic:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <div id="demo" class="demo hide">وضع تجريبي — البيانات محفوظة على هذا الجهاز فقط لحين ربط Firebase</div>
@@ -38,9 +38,9 @@
   <section id="tab-mail">
     <form class="card" id="f">
       <h2>متابعة كتابك</h2>
-      <p class="sub">اكتب اسمك الثلاثي أو رقم هاتفك كما ورد في الطلب لعرض تفاصيل كتابك ومكان وجوده الحالي.</p>
-      <label for="nm">الاسم الثلاثي أو رقم الهاتف</label>
-      <input id="nm" required placeholder="مثال: محمد علي حسين  أو  07701234567">
+      <p class="sub">اكتب اسمك الثلاثي أو رقم هاتفك أو عدد الكتاب كما ورد في الطلب لعرض تفاصيل كتابك ومكان وجوده الحالي.</p>
+      <label for="nm">الاسم الثلاثي أو رقم الهاتف أو عدد الكتاب</label>
+      <input id="nm" required placeholder="مثال: محمد علي حسين  أو  07701234567  أو  س.ر/1618">
       <button class="btn block" id="go">عرض تفاصيل الكتاب</button>
       <div id="out-msg"></div>
     </form>
@@ -70,7 +70,7 @@
 </footer>
 
 <script type="module">
-import * as D from "./data.js";
+import * as D from "./data.js?v=3";
 import { STAGE_PRESETS } from "./config.js";
 
 const $ = (s) => document.querySelector(s);
@@ -98,15 +98,15 @@ $("#f").onsubmit = async (e) => {
   e.preventDefault();
   const val = $("#nm").value.trim();
   const msg = $("#out-msg"); msg.innerHTML = ""; $("#results").innerHTML = "";
-  if (!D.looksLikePhone(val) && D.normalizeName(val).split(" ").length < 3) {
-    msg.innerHTML = '<div class="msg err">يرجى كتابة الاسم الثلاثي كاملاً، أو رقم الهاتف بـ 11 رقماً.</div>'; return;
+  if (!D.looksLikePhone(val) && !D.looksLikeNumber(val) && D.normalizeName(val).split(" ").length < 3) {
+    msg.innerHTML = '<div class="msg err">يرجى كتابة الاسم الثلاثي كاملاً، أو رقم الهاتف بـ 11 رقماً، أو عدد الكتاب (مثل س.ر/1618).</div>'; return;
   }
   const btn = $("#go"); btn.disabled = true; btn.textContent = "جارِ البحث…";
   try {
     await ready;
     const doc = await D.publicLookup(await D.lookupKey(val));
     if (!doc || !doc.letters?.length) {
-      msg.innerHTML = '<div class="msg">لم نعثر على كتاب بهذه البيانات. جرّب البحث برقم الهاتف أو بالاسم كما ورد في الطلب، أو تواصل مع مكتب النائب.</div>';
+      msg.innerHTML = '<div class="msg">لم نعثر على كتاب بهذه البيانات. جرّب البحث برقم الهاتف أو بالاسم أو بعدد الكتاب كما ورد في الطلب، أو تواصل مع مكتب النائب.</div>';
     } else {
       $("#results").innerHTML = doc.letters.map(renderLetter).join("");
       $("#results").scrollIntoView({ behavior: "smooth", block: "start" });

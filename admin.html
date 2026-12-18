@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#6e1a2f">
 <link rel="icon" href="logo-coin.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Noto+Kufi+Arabic:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
@@ -71,7 +71,7 @@
     <section id="tab-letters">
       <div id="listView">
         <div class="bar">
-          <input id="q" placeholder="بحث بالاسم أو العدد أو الجهة…">
+          <input id="q" placeholder="بحث بالاسم أو رقم الهاتف أو العدد (س.ر/1618) أو الجهة…">
           <button class="btn" id="newBtn">+ كتاب جديد</button>
           <button class="btn ghost xls">تصدير Excel</button>
         </div>
@@ -82,6 +82,7 @@
           <button class="chip" data-f="done">مكتملة</button>
         </div>
         <div class="card" id="list"><div class="empty">جارِ التحميل…</div></div>
+        <div class="pager" id="pager"></div>
       </div>
 
       <div id="editView" class="hide">
@@ -200,7 +201,7 @@
 
 <script type="module">
 import { OWNER_EMAIL, LETTER_TYPES, STAGE_PRESETS } from "./config.js";
-import * as D from "./data.js";
+import * as D from "./data.js?v=3";
 
 const $ = (s) => document.querySelector(s);
 const PUBLIC_URL = new URL("./", location.href).href;
@@ -252,15 +253,41 @@ $("#s_title").onchange = () => { const o = $("#s_title").value === "__other"; $(
 const addDays = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 const statusOf = (l) => l.status === "done" ? "done" : (l.expectedDate && l.expectedDate < D.today() ? "late" : "active");
 
+let reindexed = false;
 async function loadLetters() {
   letters = await D.lettersAll();
   letters.sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
   renderList();
+  if (!reindexed) { reindexed = true; reindexNumbers(); }
+}
+/* مرة واحدة: إضافة مفتاح «عدد الكتاب» للكتب القديمة حتى يبحث المواطن بالعدد */
+async function reindexNumbers() {
+  for (const l of letters) {
+    try {
+      const nk = await D.numberKey(l.number);
+      if (nk && !(l.keys || []).includes(nk)) await D.letterSave(l, l.keys || [], false);
+    } catch (e) { console.warn("reindex", l.id, e); }
+  }
+}
+const PER_PAGE = 10;
+let page = 1;
+function matches(l, raw) {
+  if (!raw) return true;
+  if (D.looksLikePhone(raw)) return D.normalizePhone(l.phone) === D.normalizePhone(raw);
+  if (D.looksLikeNumber(raw)) return !!l.number && D.normalizeNumber(l.number) === D.normalizeNumber(raw);
+  const q = D.normalizeName(raw) || raw;
+  return [D.normalizeName(l.citizenName), l.number, l.destination, l.subject].join(" ").includes(q);
 }
 function renderList() {
-  const q = D.normalizeName($("#q").value) || $("#q").value.trim();
-  const rows = letters.filter((l) => (filter === "all" || statusOf(l) === filter) &&
-    (!q || [D.normalizeName(l.citizenName), l.number, l.destination, l.subject].join(" ").includes(q)));
+  const raw = $("#q").value.trim();
+  const all = letters.filter((l) => (filter === "all" || statusOf(l) === filter) && matches(l, raw));
+  const pages = Math.max(1, Math.ceil(all.length / PER_PAGE));
+  if (page > pages) page = pages;
+  const rows = all.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  $("#pager").innerHTML = all.length > PER_PAGE ? `
+    <button class="btn ghost sm" data-p="${page - 1}" ${page <= 1 ? "disabled" : ""}>→ السابق</button>
+    <span>صفحة ${page} من ${pages} · ${all.length} كتاب</span>
+    <button class="btn ghost sm" data-p="${page + 1}" ${page >= pages ? "disabled" : ""}>التالي ←</button>` : (all.length ? `<span>${all.length} كتاب</span>` : "");
   const lbl = { done: '<span class="badge">مكتمل</span>', late: '<span class="badge late">متأخر</span>', active: '<span class="badge active">قيد المتابعة</span>' };
   $("#list").innerHTML = rows.length ? rows.map((l) => {
     const last = (l.stages || []).at(-1);
@@ -270,9 +297,10 @@ function renderList() {
     </div>${lbl[statusOf(l)]}</div>`;
   }).join("") : '<div class="empty">لا توجد كتب.</div>';
 }
-$("#q").oninput = renderList;
+$("#q").oninput = () => { page = 1; renderList(); };
+$("#pager").onclick = (e) => { const b = e.target.closest("[data-p]"); if (!b || b.disabled) return; page = +b.dataset.p; renderList(); $("#listView").scrollIntoView({ behavior: "smooth", block: "start" }); };
 $("#filters").onclick = (e) => {
-  if (!e.target.dataset.f) return; filter = e.target.dataset.f;
+  if (!e.target.dataset.f) return; filter = e.target.dataset.f; page = 1;
   document.querySelectorAll("#filters .chip").forEach((c) => c.classList.toggle("on", c === e.target)); renderList();
 };
 $("#list").onclick = (e) => { const it = e.target.closest(".item"); if (it) openEditor(letters.find((l) => l.id === it.dataset.id)); };

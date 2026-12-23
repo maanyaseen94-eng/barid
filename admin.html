@@ -96,7 +96,7 @@
             <div><label>رقم الهاتف (اختياري)</label><input id="l_phone" inputmode="tel" placeholder="07xxxxxxxxx — اختياري"></div>
           </div>
           <div class="row">
-            <div><label>العدد</label><input id="l_number"></div>
+            <div><label>العدد</label><input id="l_number"><div class="hint" id="numHint">كل صادر يُرفع مرة واحدة فقط — لا يمكن رفع نفس العدد مرتين.</div></div>
             <div><label>تاريخ الصدور</label><input id="l_date" type="date" required></div>
           </div>
           <div class="row">
@@ -509,6 +509,11 @@ $("#lf").onsubmit = async (e) => {
   cur.createdAt = cur.createdAt || new Date().toISOString();
   const b = $("#saveBtn"); b.disabled = true;
   try {
+    if (cur.number) {
+      letters = await D.lettersAll();
+      const dup = findDup(cur.number, cur.id);
+      if (dup) { showDup(dup); b.disabled = false; return; }
+    }
     if (pagesChanged) {
       if (pages.length) { cur.imageId = cur.imageId || D.randomId(); await D.imageSave(cur.imageId, pages); }
       else if (cur.imageId) { await D.imageDelete(cur.imageId); cur.imageId = ""; }
@@ -522,6 +527,20 @@ $("#lf").onsubmit = async (e) => {
   } catch (err) { console.error(err); msg.innerHTML = '<div class="msg err">تعذّر الحفظ: ' + D.esc(err.message) + "</div>"; }
   b.disabled = false;
 };
+/* منع رفع نفس الصادر مرتين */
+function findDup(number, selfId) {
+  const n = D.normalizeNumber(number);
+  return n ? letters.find((l) => l.id !== selfId && l.number && D.normalizeNumber(l.number) === n) : null;
+}
+function showDup(dup) {
+  $("#lfMsg").innerHTML = `<div class="msg err">الصادر بالعدد <b>${D.esc(dup.number)}</b> مرفوع مسبقاً باسم <b>${D.esc(dup.citizenName || "")}</b> — لا يمكن رفعه مرتين.
+    <br><button type="button" class="btn sm" id="openDup" style="margin-top:8px">فتح الكتاب الموجود للتعديل</button></div>`;
+  $("#openDup").onclick = () => openEditor(dup);
+}
+$("#l_number").addEventListener("change", () => {
+  const dup = findDup($("#l_number").value.trim(), cur?.id);
+  if (dup) showDup(dup); else if ($("#lfMsg").querySelector("#openDup")) $("#lfMsg").innerHTML = "";
+});
 $("#delBtn").onclick = async () => {
   if (!confirm("حذف هذا الكتاب نهائياً؟")) return;
   await D.letterDelete(cur); await loadLetters(); $("#back").click();

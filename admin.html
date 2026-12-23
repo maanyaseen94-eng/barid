@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#6e1a2f">
 <link rel="icon" href="logo-coin.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Noto+Kufi+Arabic:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
@@ -181,7 +181,8 @@
     <section id="tab-visits" class="hide">
       <div class="card">
         <h2>زوار صفحة المواطنين</h2>
-        <p class="sub">عدد الزيارات وعمليات البحث عن الكتب. ما ينحفظ اسم الزائر ولا رقم هاتفه، بس وقت الزيارة وطريقة البحث والنتيجة.</p>
+        <p class="sub">عدد الزيارات وعمليات البحث عن الكتب، مع رقم هاتف صاحب الطلب اللي يكتبه الزائر قبل البحث.</p>
+        <button class="btn ghost" id="vXls">تصدير الزوار Excel</button>
         <div class="vstats" id="vStats"><div class="empty">جارِ التحميل…</div></div>
       </div>
       <div class="card">
@@ -218,7 +219,7 @@
 
 <script type="module">
 import { OWNER_EMAIL, LETTER_TYPES, STAGE_PRESETS } from "./config.js";
-import * as D from "./data.js?v=4";
+import * as D from "./data.js?v=5";
 
 const $ = (s) => document.querySelector(s);
 const PUBLIC_URL = new URL("./", location.href).href;
@@ -277,7 +278,7 @@ async function loadVisits() {
       <div class="vsub">${sr.length} عملية بحث · ${found} لگت كتابها</div></div>`;
   };
   $("#vStats").innerHTML = box("اليوم", v.filter((x) => day(x.at) === today)) + box("آخر 7 أيام", v.filter((x) => x.at >= since(7))) + box("آخر 30 يوم", v);
-  const by = { name: "بالاسم", phone: "برقم الهاتف", number: "بعدد الكتاب" };
+  const by = VBY;
   const sr30 = v.filter((x) => x.kind === "search");
   $("#vStats").insertAdjacentHTML("beforeend", `<div class="vby">طريقة البحث (30 يوم): ${Object.entries(by).map(([k, t]) => `${t} <b>${sr30.filter((x) => x.by === k).length}</b>`).join(" · ")}</div>`);
   const days = [...Array(14)].map((_, i) => day(since(13 - i)));
@@ -285,12 +286,44 @@ async function loadVisits() {
   const max = Math.max(1, ...cnt);
   $("#vBars").innerHTML = days.map((d, i) => `<div class="vb" title="${d}: ${cnt[i]} زيارة"><em>${cnt[i] || ""}</em><i style="height:${Math.round(cnt[i] / max * 85)}%"></i><span>${d.slice(8)}/${d.slice(5, 7)}</span></div>`).join("");
   const rows = sr30.slice(0, 50);
-  $("#vList").innerHTML = rows.length ? `<table class="vt"><tr><th>الوقت</th><th>البحث</th><th>النتيجة</th><th>الجهاز</th></tr>${rows.map((x) => `<tr>
+  $("#vList").innerHTML = rows.length ? `<div style="overflow-x:auto"><table class="vt"><tr><th>الوقت</th><th>رقم الهاتف</th><th>البحث</th><th>النتيجة</th><th>الجهاز</th></tr>${rows.map((x) => `<tr>
     <td>${new Date(x.at).toLocaleString("ar-IQ", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</td>
-    <td>${by[x.by] || "—"}</td>
+    <td dir="ltr" style="text-align:right">${x.phone ? `<a href="tel:${D.esc(x.phone)}">${D.esc(x.phone)}</a>` : '<span class="m">—</span>'}</td>
+    <td>${D.esc(x.q || "")}${x.q ? "<br>" : ""}<span class="m">${by[x.by] || "—"}</span></td>
     <td>${x.found ? `لگى ${x.found} كتاب${x.nums?.length ? ` <span class="m">(${x.nums.map(D.esc).join("، ")})</span>` : ""}` : '<span class="m">ما لگى</span>'}</td>
-    <td>${D.esc(x.dev || "")}</td></tr>`).join("")}</table>` : '<div class="empty">ما أكو عمليات بحث بعد.</div>';
+    <td>${D.esc(x.dev || "")}</td></tr>`).join("")}</table></div>` : '<div class="empty">ما أكو عمليات بحث بعد.</div>';
 }
+const VBY = { name: "بالاسم", phone: "برقم الهاتف", number: "بعدد الكتاب", text: "بالموضوع أو الوزارة" };
+$("#vXls").onclick = async () => {
+  if (!window.XLSX) return alert("تعذّر تحميل أداة Excel، تأكد من الإنترنت.");
+  const b = $("#vXls"); b.disabled = true; b.textContent = "جارِ التصدير…";
+  try {
+    const v = await D.visitsSince(3650);
+    const fmt = (iso) => { const d = new Date(iso); return [d.toLocaleDateString("en-CA"), d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })]; };
+    const searches = v.filter((x) => x.kind === "search").map((x) => { const [d, t] = fmt(x.at); return {
+      "التاريخ": d, "الوقت": t, "رقم الهاتف": x.phone || "", "ما بحث عنه": x.q || "", "طريقة البحث": VBY[x.by] || "",
+      "النتيجة": x.found ? `لگى ${x.found}` : "ما لگى", "أعداد الكتب": (x.nums || []).join("، "), "الجهاز": x.dev || "" }; });
+    const ph = {};
+    v.filter((x) => x.kind === "search" && x.phone).slice().reverse().forEach((x) => {
+      const r = ph[x.phone] || (ph[x.phone] = { "رقم الهاتف": x.phone, "عدد مرات البحث": 0, "أول بحث": fmt(x.at)[0], "آخر بحث": "", "آخر ما بحث عنه": "", "أعداد الكتب": new Set() });
+      r["عدد مرات البحث"]++; r["آخر بحث"] = fmt(x.at)[0]; r["آخر ما بحث عنه"] = x.q || ""; (x.nums || []).forEach((n) => r["أعداد الكتب"].add(n));
+    });
+    const phones = Object.values(ph).map((r) => ({ ...r, "أعداد الكتب": [...r["أعداد الكتب"]].join("، ") })).sort((a, b) => b["آخر بحث"].localeCompare(a["آخر بحث"]));
+    const days = {};
+    v.forEach((x) => { const d = fmt(x.at)[0]; const r = days[d] || (days[d] = { "التاريخ": d, "الزيارات": 0, "عمليات البحث": 0, "لگت كتابها": 0 });
+      if (x.kind === "open") r["الزيارات"]++; else { r["عمليات البحث"]++; if (x.found) r["لگت كتابها"]++; } });
+    const wb = XLSX.utils.book_new();
+    for (const [name, rows, empty] of [["أرقام الزوار", phones, "ما أكو أرقام بعد"], ["عمليات البحث", searches, "ما أكو بحث بعد"], ["الزيارات اليومية", Object.values(days).sort((a, b) => b["التاريخ"].localeCompare(a["التاريخ"])), "ما أكو زيارات"]]) {
+      const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ "": empty }]);
+      ws["!cols"] = Object.keys(rows[0] || { "": 1 }).map((k) => ({ wch: Math.max(12, k.length + 4) }));
+      ws["!views"] = [{ RTL: true }];
+      XLSX.utils.book_append_sheet(wb, ws, name);
+    }
+    wb.Workbook = { Views: [{ RTL: true }] };
+    XLSX.writeFile(wb, `زوار-البريد-${D.today()}.xlsx`);
+  } catch (e) { console.error(e); alert("تعذّر التصدير: " + (e.message || e)); }
+  b.disabled = false; b.textContent = "تصدير الزوار Excel";
+};
 
 /* ---------- الكتب ---------- */
 let letters = [], filter = "all", cur = null, oldKeys = [], pages = [], pagesChanged = false;

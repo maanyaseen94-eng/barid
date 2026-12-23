@@ -8,7 +8,7 @@
 <link rel="icon" href="logo-coin.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Noto+Kufi+Arabic:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <div id="demo" class="demo hide">وضع تجريبي — البيانات محفوظة على هذا الجهاز فقط لحين ربط Firebase</div>
@@ -38,9 +38,12 @@
   <section id="tab-mail">
     <form class="card" id="f">
       <h2>متابعة كتابك</h2>
-      <p class="sub">اكتب اسمك الثلاثي أو رقم هاتفك أو عدد الكتاب كما ورد في الطلب لعرض تفاصيل كتابك ومكان وجوده الحالي.</p>
-      <label for="nm">الاسم الثلاثي أو رقم الهاتف أو عدد الكتاب</label>
-      <input id="nm" required placeholder="مثال: محمد علي حسين  أو  07701234567  أو  س.ر/1618">
+      <p class="sub">اكتب رقم هاتف صاحب الطلب، ثم ابحث بالاسم الثلاثي أو عدد الكتاب أو موضوع الكتاب أو الوزارة لعرض تفاصيل كتابك ومكان وجوده الحالي.</p>
+      <label for="ph">رقم هاتف صاحب الطلب</label>
+      <input id="ph" required inputmode="tel" dir="ltr" style="text-align:right" placeholder="07xxxxxxxxx">
+      <label for="nm">ابحث بـ: الاسم الثلاثي أو عدد الكتاب أو موضوع الكتاب أو الوزارة</label>
+      <input id="nm" required placeholder="مثال: محمد علي حسين  أو  س.ر/1618  أو  وزارة الصحة">
+      <p class="hint">رقم الهاتف يُحفظ لدى مكتب النائب لغرض التواصل بخصوص الطلبات.</p>
       <button class="btn block" id="go">عرض تفاصيل الكتاب</button>
       <div id="out-msg"></div>
     </form>
@@ -70,7 +73,7 @@
 </footer>
 
 <script type="module">
-import * as D from "./data.js?v=4";
+import * as D from "./data.js?v=5";
 import { STAGE_PRESETS } from "./config.js";
 
 const $ = (s) => document.querySelector(s);
@@ -100,23 +103,40 @@ if (location.hash === "#press") show("press");
 const ICON_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
 const ICON_FLAG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22V4h12l-2 4 2 4H4"/></svg>';
 
+const normText = (t) => (t || "").replace(/[ً-ْٰـ]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي")
+  .replace(/[^ء-يa-zA-Z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
 $("#f").onsubmit = async (e) => {
   e.preventDefault();
-  const val = $("#nm").value.trim();
+  const phone = $("#ph").value.trim(), val = $("#nm").value.trim();
   const msg = $("#out-msg"); msg.innerHTML = ""; $("#results").innerHTML = "";
-  if (!D.looksLikePhone(val) && !D.looksLikeNumber(val) && D.normalizeName(val).split(" ").length < 3) {
-    msg.innerHTML = '<div class="msg err">يرجى كتابة الاسم الثلاثي كاملاً، أو رقم الهاتف بـ 11 رقماً، أو عدد الكتاب (مثل س.ر/1618).</div>'; return;
+  if (!D.looksLikePhone(phone) || D.normalizePhone(phone).length !== 11) {
+    msg.innerHTML = '<div class="msg err">يرجى كتابة رقم هاتف صاحب الطلب بـ 11 رقماً (مثل 07701234567).</div>'; $("#ph").focus(); return;
   }
+  if (normText(val).length < 3) {
+    msg.innerHTML = '<div class="msg err">يرجى كتابة الاسم الثلاثي أو عدد الكتاب أو موضوع الكتاب أو الوزارة.</div>'; $("#nm").focus(); return;
+  }
+  const isNum = D.looksLikeNumber(val), isName = !isNum && D.normalizeName(val).split(" ").length >= 3;
   const btn = $("#go"); btn.disabled = true; btn.textContent = "جارِ البحث…";
   try {
     await ready;
-    const doc = await D.publicLookup(await D.lookupKey(val));
-    D.logVisit({ kind: "search", by: D.looksLikePhone(val) ? "phone" : D.looksLikeNumber(val) ? "number" : "name",
-      found: doc?.letters?.length || 0, nums: (doc?.letters || []).map((x) => x.number) });
-    if (!doc || !doc.letters?.length) {
-      msg.innerHTML = '<div class="msg">لم نعثر على كتاب بهذه البيانات. جرّب البحث برقم الهاتف أو بالاسم أو بعدد الكتاب كما ورد في الطلب، أو تواصل مع مكتب النائب.</div>';
+    const [byPhone, byTerm] = await Promise.all([
+      D.publicLookup(await D.lookupKey(phone)),
+      isNum || isName ? D.publicLookup(await D.lookupKey(val)) : null,
+    ]);
+    const mine = byPhone?.letters || [];
+    const q = normText(val), qn = D.normalizeNumber(val);
+    const hit = mine.filter((l) => (isNum && D.normalizeNumber(l.number) === qn) ||
+      normText([l.subject, l.destination, l.type].join(" ")).includes(q));
+    const seen = new Set(), found = [];
+    for (const l of [...(byTerm?.letters || []), ...hit, ...(hit.length || byTerm?.letters?.length ? [] : mine)]) {
+      const k = [l.number, l.subject, l.date].join("|"); if (seen.has(k)) continue; seen.add(k); found.push(l);
+    }
+    D.logVisit({ kind: "search", by: isNum ? "number" : isName ? "name" : "text", phone: D.normalizePhone(phone), q: val,
+      found: found.length, nums: found.map((x) => x.number) });
+    if (!found.length) {
+      msg.innerHTML = '<div class="msg">لم نعثر على كتاب بهذه البيانات. جرّب البحث بالاسم الثلاثي أو بعدد الكتاب كما ورد في الطلب، أو تواصل مع مكتب النائب.</div>';
     } else {
-      $("#results").innerHTML = doc.letters.map(renderLetter).join("");
+      $("#results").innerHTML = found.map(renderLetter).join("");
       $("#results").scrollIntoView({ behavior: "smooth", block: "start" });
     }
   } catch (err) {

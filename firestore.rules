@@ -35,7 +35,9 @@ service cloud.firestore {
       allow write: if canActs();
     }
     match /visits/{id} {
-      allow create: if request.resource.data.keys().hasOnly(['kind', 'by', 'found', 'nums', 'dev', 'at'])
+      allow create: if request.resource.data.keys().hasOnly(['kind', 'by', 'found', 'nums', 'dev', 'at', 'phone', 'q'])
+        && request.resource.data.get('phone', '') is string && request.resource.data.get('phone', '').size() <= 15
+        && request.resource.data.get('q', '') is string && request.resource.data.get('q', '').size() <= 80
         && request.resource.data.kind in ['open', 'search']
         && request.resource.data.at is string && request.resource.data.at.size() < 40
         && request.resource.data.nums is list && request.resource.data.nums.size() <= 5;

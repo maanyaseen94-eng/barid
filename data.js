@@ -217,10 +217,11 @@ export async function postDelete(c, a) {
 }
 export const activitiesAll = () => postsAll("activities");
 
-/* ---------- الزوار (بدون أسماء أو أرقام هواتف) ---------- */
+/* ---------- الزوار ---------- */
 const device = () => (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? "موبايل" : "حاسبة");
 export async function logVisit(ev) {
   const v = { kind: ev.kind, by: ev.by || "", found: ev.found || 0,
+    phone: String(ev.phone || "").slice(0, 15), q: String(ev.q || "").slice(0, 80),
     nums: (ev.nums || []).filter(Boolean).slice(0, 5).map((n) => String(n).slice(0, 30)),
     dev: device(), at: new Date().toISOString() };
   try {

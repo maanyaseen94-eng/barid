@@ -217,6 +217,24 @@ export async function postDelete(c, a) {
 }
 export const activitiesAll = () => postsAll("activities");
 
+/* ---------- الزوار (بدون أسماء أو أرقام هواتف) ---------- */
+const device = () => (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? "موبايل" : "حاسبة");
+export async function logVisit(ev) {
+  const v = { kind: ev.kind, by: ev.by || "", found: ev.found || 0,
+    nums: (ev.nums || []).filter(Boolean).slice(0, 5).map((n) => String(n).slice(0, 30)),
+    dev: device(), at: new Date().toISOString() };
+  try {
+    if (isDemo) return put("visits", uid(), v);
+    await fs.addDoc(fs.collection(db, "visits"), v);
+  } catch (e) { console.warn("visit", e); }
+}
+export async function visitsSince(days) {
+  const since = new Date(Date.now() - days * 864e5).toISOString();
+  if (isDemo) return Object.values(col("visits")).filter((v) => v.at >= since).sort((a, b) => b.at.localeCompare(a.at));
+  const s = await fs.getDocs(fs.query(fs.collection(db, "visits"), fs.where("at", ">=", since), fs.orderBy("at", "desc"), fs.limit(5000)));
+  return s.docs.map((d) => d.data());
+}
+
 /* ---------- عرض ---------- */
 export function fmtDate(iso) {
   if (!iso) return "—";

@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#6e1a2f">
 <link rel="icon" href="logo-coin.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Noto+Kufi+Arabic:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
@@ -63,6 +63,7 @@
       <button data-tab="acts">النشاطات</button>
       <button data-tab="press">التصريحات</button>
       <button data-tab="qr">رمز الفورمة</button>
+      <button data-tab="visits" class="hide">الزوار</button>
       <button data-tab="staff" class="hide">الموظفون</button>
       <button id="out" style="flex:0 0 auto;padding:10px 14px" title="خروج">خروج</button>
     </nav>
@@ -176,6 +177,22 @@
         <canvas id="cv"></canvas>
       </div>
     </section>
+    <!-- الزوار -->
+    <section id="tab-visits" class="hide">
+      <div class="card">
+        <h2>زوار صفحة المواطنين</h2>
+        <p class="sub">عدد الزيارات وعمليات البحث عن الكتب. ما ينحفظ اسم الزائر ولا رقم هاتفه، بس وقت الزيارة وطريقة البحث والنتيجة.</p>
+        <div class="vstats" id="vStats"><div class="empty">جارِ التحميل…</div></div>
+      </div>
+      <div class="card">
+        <h2>الزيارات خلال آخر 14 يوم</h2>
+        <div class="vbars" id="vBars"></div>
+      </div>
+      <div class="card">
+        <h2>آخر عمليات البحث</h2>
+        <div id="vList"></div>
+      </div>
+    </section>
     <!-- الموظفون -->
     <section id="tab-staff" class="hide">
       <form class="card" id="sf">
@@ -201,7 +218,7 @@
 
 <script type="module">
 import { OWNER_EMAIL, LETTER_TYPES, STAGE_PRESETS } from "./config.js";
-import * as D from "./data.js?v=3";
+import * as D from "./data.js?v=4";
 
 const $ = (s) => document.querySelector(s);
 const PUBLIC_URL = new URL("./", location.href).href;
@@ -219,7 +236,7 @@ D.onAuth(async (u) => {
     await D.logout(); return;
   }
   if (ok) {
-    const show = { letters: PERMS.mail, qr: PERMS.mail, acts: PERMS.acts, press: PERMS.press, staff: PERMS.owner };
+    const show = { letters: PERMS.mail, qr: PERMS.mail, acts: PERMS.acts, press: PERMS.press, visits: PERMS.mail, staff: PERMS.owner };
     document.querySelectorAll(".tabs button[data-tab]").forEach((b) => b.classList.toggle("hide", !show[b.dataset.tab]));
     $("#who").textContent = (u.email || "") + (PERMS.owner ? " — المسؤول" : " — " + [PERMS.mail && "البريد", PERMS.acts && "النشاطات", PERMS.press && "التصريحات"].filter(Boolean).join(" و "));
     document.querySelector(`.tabs button[data-tab="${PERMS.mail ? "letters" : PERMS.acts ? "acts" : "press"}"]`).click();
@@ -236,12 +253,44 @@ $("#out").onclick = () => D.logout();
 /* تبويبات */
 document.querySelectorAll(".tabs button[data-tab]").forEach((b) => (b.onclick = () => {
   document.querySelectorAll(".tabs button[data-tab]").forEach((x) => x.classList.toggle("on", x === b));
-  ["letters", "acts", "press", "qr", "staff"].forEach((t) => $("#tab-" + t).classList.toggle("hide", t !== b.dataset.tab));
+  ["letters", "acts", "press", "qr", "visits", "staff"].forEach((t) => $("#tab-" + t).classList.toggle("hide", t !== b.dataset.tab));
+  if (b.dataset.tab === "visits") loadVisits();
   if (b.dataset.tab === "letters") loadLetters();
   if (b.dataset.tab === "acts" || b.dataset.tab === "press") loadPosts(b.dataset.tab);
   if (b.dataset.tab === "qr") drawForm();
   if (b.dataset.tab === "staff") loadStaff();
 }));
+
+/* ---------- الزوار ---------- */
+async function loadVisits() {
+  $("#vStats").innerHTML = '<div class="empty">جارِ التحميل…</div>'; $("#vBars").innerHTML = ""; $("#vList").innerHTML = "";
+  let v;
+  try { v = await D.visitsSince(30); }
+  catch (e) { console.error(e); $("#vStats").innerHTML = '<div class="msg err">تعذّر تحميل الزوار.</div>'; return; }
+  const day = (iso) => new Date(iso).toLocaleDateString("en-CA");
+  const today = day(new Date().toISOString());
+  const since = (n) => new Date(Date.now() - n * 864e5).toISOString();
+  const box = (label, list) => {
+    const opens = list.filter((x) => x.kind === "open").length, sr = list.filter((x) => x.kind === "search");
+    const found = sr.filter((x) => x.found > 0).length;
+    return `<div class="vbox"><span>${label}</span><b>${opens}</b><small>زيارة</small>
+      <div class="vsub">${sr.length} عملية بحث · ${found} لگت كتابها</div></div>`;
+  };
+  $("#vStats").innerHTML = box("اليوم", v.filter((x) => day(x.at) === today)) + box("آخر 7 أيام", v.filter((x) => x.at >= since(7))) + box("آخر 30 يوم", v);
+  const by = { name: "بالاسم", phone: "برقم الهاتف", number: "بعدد الكتاب" };
+  const sr30 = v.filter((x) => x.kind === "search");
+  $("#vStats").insertAdjacentHTML("beforeend", `<div class="vby">طريقة البحث (30 يوم): ${Object.entries(by).map(([k, t]) => `${t} <b>${sr30.filter((x) => x.by === k).length}</b>`).join(" · ")}</div>`);
+  const days = [...Array(14)].map((_, i) => day(since(13 - i)));
+  const cnt = days.map((d) => v.filter((x) => x.kind === "open" && day(x.at) === d).length);
+  const max = Math.max(1, ...cnt);
+  $("#vBars").innerHTML = days.map((d, i) => `<div class="vb" title="${d}: ${cnt[i]} زيارة"><em>${cnt[i] || ""}</em><i style="height:${Math.round(cnt[i] / max * 85)}%"></i><span>${d.slice(8)}/${d.slice(5, 7)}</span></div>`).join("");
+  const rows = sr30.slice(0, 50);
+  $("#vList").innerHTML = rows.length ? `<table class="vt"><tr><th>الوقت</th><th>البحث</th><th>النتيجة</th><th>الجهاز</th></tr>${rows.map((x) => `<tr>
+    <td>${new Date(x.at).toLocaleString("ar-IQ", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</td>
+    <td>${by[x.by] || "—"}</td>
+    <td>${x.found ? `لگى ${x.found} كتاب${x.nums?.length ? ` <span class="m">(${x.nums.map(D.esc).join("، ")})</span>` : ""}` : '<span class="m">ما لگى</span>'}</td>
+    <td>${D.esc(x.dev || "")}</td></tr>`).join("")}</table>` : '<div class="empty">ما أكو عمليات بحث بعد.</div>';
+}
 
 /* ---------- الكتب ---------- */
 let letters = [], filter = "all", cur = null, oldKeys = [], pages = [], pagesChanged = false;

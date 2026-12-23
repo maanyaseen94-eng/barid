@@ -34,6 +34,14 @@ service cloud.firestore {
       allow read: if true;
       allow write: if canActs();
     }
+    match /visits/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['kind', 'by', 'found', 'nums', 'dev', 'at'])
+        && request.resource.data.kind in ['open', 'search']
+        && request.resource.data.at is string && request.resource.data.at.size() < 40
+        && request.resource.data.nums is list && request.resource.data.nums.size() <= 5;
+      allow read: if canMail();
+      allow update, delete: if isOwner();
+    }
     match /press/{id} {
       allow read: if true;
       allow write: if canPress();

@@ -132,3 +132,21 @@ footer a.wa{color:#1d7a4f;font-weight:700;text-decoration:none}
 /* صفحات قائمة الكتب */
 .pager{display:flex;align-items:center;justify-content:center;gap:12px;margin:14px 0 4px;color:var(--muted);font-size:14px;flex-wrap:wrap}
 .pager .btn[disabled]{opacity:.4;cursor:default}
+/* الزوار */
+.vstats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.vbox{background:var(--bg);border-radius:14px;padding:12px;text-align:center}
+.vbox span{display:block;font-size:13px;color:var(--muted)}
+.vbox b{display:block;font-size:30px;color:var(--green);line-height:1.3}
+.vbox small{color:var(--muted)}
+.vsub{font-size:12px;color:var(--muted);margin-top:4px}
+.vby{grid-column:1/-1;font-size:13px;color:var(--muted);text-align:center}
+.vby b{color:var(--green)}
+.vbars{display:flex;align-items:flex-end;gap:6px;height:150px;padding-top:18px}
+.vb{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative}
+.vb i{display:block;width:100%;max-width:26px;background:var(--green2);border-radius:6px 6px 2px 2px;min-height:2px}
+.vb em{font-style:normal;font-size:11px;color:var(--muted);margin-bottom:2px;min-height:14px}
+.vb span{font-size:10px;color:var(--muted);margin-top:4px;white-space:nowrap}
+.vt{width:100%;border-collapse:collapse;font-size:13px}
+.vt th,.vt td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right}
+.vt th{color:var(--muted);font-weight:600}
+@media (max-width:560px){.vstats{grid-template-columns:1fr}}
